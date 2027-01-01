@@ -1,0 +1,164 @@
+id: h1_spectrometer
+label: H1 Spectrometer
+category: '[H1]'
+flags: [ python, cpp ]
+
+parameters:
+-   id: fft_size
+    label: FFT Size
+    dtype: int
+    default: '32768'
+-   id: window
+    label: Window
+    dtype: real_vector
+    default: window.hann(fft_size)
+-   id: n_integrate
+    label: Integrated FFTs
+    dtype: int
+    default: '1000'
+-   id: samp_rate
+    label: Sample Rate
+    dtype: real
+    default: samp_rate
+-   id: update_rate
+    label: Update Rate (Hz)
+    dtype: real
+    default: '5'
+-   id: bins_per_output
+    label: Bins per Output
+    dtype: int
+    default: '16'
+-   id: outlier_threshold
+    label: Outlier Threshold (sigma)
+    dtype: float
+    default: '3.0'
+-   id: spline_knot_spacing
+    label: Spline Smoothing Scale (Hz)
+    dtype: real
+    default: '40e3'
+-   id: spline_range
+    label: Spline Range +- (Hz, 0 = no limit)
+    dtype: real
+    default: '0'
+-   id: bandpass_taps
+    label: IF Filter Taps
+    dtype: real_vector
+    default: '[]'
+-   id: bandpass_rate
+    label: IF Filter Tap Rate (Hz)
+    dtype: real
+    default: '0'
+-   id: bandpass_mode
+    label: Band Edges
+    dtype: int
+    default: '1'
+    options: ['0', '1', '2']
+    option_labels: ['Off', 'Corrected', 'Flat']
+-   id: magnitude
+    label: Amplitude
+    dtype: enum
+    default: 'False'
+    options: ['False', 'True']
+    option_labels: ['Power |X|^2', 'Magnitude |X|']
+-   id: shift
+    label: FFT Shift
+    dtype: bool
+    default: 'True'
+    options: ['True', 'False']
+    option_labels: ['Yes', 'No']
+    hide: part
+
+inputs:
+-   label: in
+    domain: stream
+    dtype: complex
+
+outputs:
+-   label: out
+    domain: stream
+    dtype: float
+    vlen: ${ fft_size // bins_per_output }
+-   label: raw
+    domain: stream
+    dtype: float
+    vlen: ${ fft_size // bins_per_output }
+    optional: true
+
+asserts:
+- ${ fft_size > 0 }
+- ${ bins_per_output > 0 }
+- ${ fft_size % bins_per_output == 0 }
+- ${ n_integrate > 0 }
+
+templates:
+    imports: |-
+        from gnuradio import h1
+        from gnuradio.fft import window
+    make: h1.spectrometer(${fft_size}, ${window}, ${n_integrate}, (max(1, int(round((${samp_rate}) / (${fft_size}) / (${update_rate})))) if (${update_rate}) > 0 else 0), ${bins_per_output}, ${outlier_threshold}, ${magnitude}, ${shift}, ${samp_rate}, ${spline_knot_spacing}, ${spline_range}, ${bandpass_taps}, ${bandpass_rate}, ${bandpass_mode})
+    callbacks:
+    - set_n_integrate(${n_integrate})
+    - set_outlier_threshold(${outlier_threshold})
+    - set_spline_knot_spacing(${spline_knot_spacing})
+    - set_spline_range(${spline_range})
+    - set_bandpass(${bandpass_taps}, ${bandpass_rate})
+    - set_bandpass_mode(${bandpass_mode})
+
+cpp_templates:
+    includes: ['#include <gnuradio/h1/spectrometer.h>']
+    declarations: 'gr::h1::spectrometer::sptr ${id};'
+    make: 'this->${id} = gr::h1::spectrometer::make(${fft_size}, ${window}, ${n_integrate}, ((${update_rate}) > 0 ? std::max(1, (int)std::lround((${samp_rate}) / (double)(${fft_size}) / (${update_rate}))) : 0), ${bins_per_output}, ${outlier_threshold}, ${magnitude}, ${shift}, ${samp_rate}, ${spline_knot_spacing}, ${spline_range}, ${bandpass_taps}, ${bandpass_rate}, ${bandpass_mode});'
+    link: ['gnuradio::gnuradio-h1']
+    callbacks:
+    - set_n_integrate(${n_integrate})
+    - set_outlier_threshold(${outlier_threshold})
+    - set_spline_knot_spacing(${spline_knot_spacing})
+    - set_spline_range(${spline_range})
+    - set_bandpass(${bandpass_taps}, ${bandpass_rate})
+    - set_bandpass_mode(${bandpass_mode})
+
+documentation: |-
+    Integrating spectrometer for radio astronomy (e.g. the 21 cm hydrogen line).
+
+    Input: complex baseband stream (Sample Rate = rate at this input).
+    Output: float vectors of length FFT Size / Bins per Output,
+    Update Rate times per second.
+
+    Sliding window: every Sample Rate / FFT Size / Update Rate FFT frames
+    (one step, rounded) a spectrum of the last Integrated FFTs frames is
+    output. The window is a whole number of steps, closest to Integrated
+    FFTs. After start or a change of Integrated FFTs the window grows until
+    it is full. Update Rate <= 0: non-overlapping blocks of Integrated FFTs.
+
+    1. FFT of consecutive, non-overlapping frames with the given window
+       (empty window = rectangular), optional FFT shift (DC in the middle).
+    2. Amplitude extraction: power |X|^2 or magnitude |X|, normalized by
+       sum(w^2) resp. sqrt(sum(w^2)): white noise of variance s^2 gives s^2.
+    3. Integration: sliding mean over the last Integrated FFTs frames.
+    4. Downsampling + filtering along the frequency axis: each group of
+       Bins per Output adjacent bins becomes one output value. Samples
+       deviating more than Outlier Threshold * 1.4826 * MAD from the group
+       median are discarded (narrow-band RFI), the rest is averaged.
+       Threshold <= 0 or fewer than 3 bins per output: plain average.
+
+    5. Smoothing: penalized cubic spline (P-spline: knots every scale/8 plus
+       a curvature penalty, as smooth as a least-squares spline with knots
+       every Spline Smoothing Scale Hz but without knot ringing), fitted to the points within +- Spline Range around the
+       centre; points outside stay unsmoothed. Keep the range inside the
+       filter passband: the spline cannot follow steep filter edges and
+       would ring. Scale 0: no smoothing. The optional second output (raw)
+       carries the unsmoothed spectrum.
+       With IF Filter Taps (the taps of the preceding xlating filter) and
+       their sample rate, the filter response |H|^2 is divided out before
+       the fit and multiplied in again afterwards: the spline then runs up
+       to the -3 dB points without ringing at the steep filter edges.
+       Band Edges (switchable at runtime, may be a variable):
+         Off:       spline within +- Spline Range (0: whole band)
+         Corrected: filter divided out for the fit, multiplied in again
+         Flat:      filter divided out (flat baseline), 0 outside -3 dB
+       Spline Range is only used with Band Edges = Off.
+
+    Changing Integrated FFTs at runtime restarts the running integration.
+
+    Use the H1 Spectrum Display block to show the output with a frequency axis.
+
+file_format: 1

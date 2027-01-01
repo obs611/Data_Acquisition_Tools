@@ -1,0 +1,147 @@
+id: h1_spectrum_display
+label: H1 Spectrum Display
+category: '[H1]'
+flags: [ python ]
+
+parameters:
+-   id: fft_size
+    label: FFT Size
+    dtype: int
+    default: '32768'
+-   id: bins_per_output
+    label: Bins per Output
+    dtype: int
+    default: '16'
+-   id: samp_rate
+    label: Sample Rate
+    dtype: real
+    default: samp_rate
+-   id: freq_offset
+    label: Frequency Offset (Hz)
+    dtype: real
+    default: '0'
+-   id: unit
+    label: Axis Unit
+    dtype: enum
+    default: '1e6'
+    options: ['1.0', '1e3', '1e6', '1e9']
+    option_labels: [Hz, kHz, MHz, GHz]
+-   id: shift
+    label: FFT Shift
+    dtype: bool
+    default: 'True'
+    options: ['True', 'False']
+    option_labels: ['Yes', 'No']
+    hide: part
+-   id: name
+    label: Title
+    dtype: string
+    default: '""'
+    hide: ${ ('none' if len(name) > 0 else 'part') }
+-   id: x_label
+    label: X-Axis Label
+    dtype: string
+    default: '"Frequency"'
+    hide: part
+-   id: y_label
+    label: Y-Axis Label
+    dtype: string
+    default: '"Power"'
+    hide: part
+-   id: autoscale
+    label: Y Autoscale
+    dtype: raw
+    default: 'True'
+    options: ['True', 'False']
+    option_labels: ['Auto', 'Manual']
+-   id: ymin
+    label: Y min (manual)
+    dtype: real
+    default: '0'
+-   id: ymax
+    label: Y max (manual)
+    dtype: real
+    default: '1'
+-   id: average
+    label: Display Average
+    dtype: enum
+    default: '1.0'
+    options: ['1.0', '0.5', '0.2', '0.1']
+    option_labels: ['None', Low, Medium, High]
+    hide: part
+-   id: update_time
+    label: Update Period
+    dtype: real
+    default: '0.10'
+    hide: part
+-   id: grid
+    label: Grid
+    dtype: bool
+    default: 'True'
+    options: ['True', 'False']
+    option_labels: ['Yes', 'No']
+    hide: part
+-   id: gui_hint
+    label: GUI Hint
+    dtype: gui_hint
+    hide: part
+
+inputs:
+-   label: in
+    domain: stream
+    dtype: float
+    vlen: ${ fft_size // bins_per_output }
+
+asserts:
+- ${ bins_per_output > 0 }
+- ${ fft_size % bins_per_output == 0 }
+
+templates:
+    imports: |-
+        from gnuradio import h1
+        import sip
+    callbacks:
+    - set_freq_offset(${freq_offset})
+    - set_samp_rate(${samp_rate})
+    - set_y_axis(${ymin}, ${ymax})
+    - set_autoscale(${autoscale})
+    - set_update_time(${update_time})
+    make: |-
+        <%
+            win = 'self._%s_win'%id
+        %>\
+        h1.spectrum_display(
+            fft_size=${fft_size},
+            bins_per_output=${bins_per_output},
+            samp_rate=${samp_rate},
+            freq_offset=${freq_offset},
+            unit=${unit},
+            shift=${shift},
+            name=${name},
+            x_label=${x_label},
+            y_label=${y_label},
+            autoscale=${autoscale},
+            ymin=${ymin},
+            ymax=${ymax},
+            average=${average},
+            update_time=${update_time},
+            grid=${grid})
+        ${win} = sip.wrapinstance(self.${id}.qwidget(), Qt.QWidget)
+        ${gui_hint() % win}
+
+documentation: |-
+    Linear display of the H1 Spectrometer output.
+
+    FFT Size, Bins per Output, Sample Rate and FFT Shift must match the
+    spectrometer. Output bin j is drawn at
+
+        x = (f_j + Frequency Offset) / Axis Unit
+        f_j = -fs/2 + fs/FFT Size * (j * Bins per Output + (Bins per Output - 1) / 2)
+
+    Y Autoscale may be a variable (e.g. a QT GUI Chooser with radio buttons
+    Auto = True / Manual = False); in manual mode Y min .. Y max is shown.
+
+    Frequency Offset = RF frequency of baseband DC gives an absolute axis
+    (e.g. 1420405751 for the hydrogen line), 0 a relative one.
+
+file_format: 1

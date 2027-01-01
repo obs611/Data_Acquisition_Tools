@@ -1,0 +1,5 @@
+build/
+__pycache__/
+*.pyc
+examples/*.f32
+examples/h1_spectrometer_example.py
