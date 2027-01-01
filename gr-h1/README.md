@@ -1,6 +1,8 @@
 # gr-h1 – integrating spectrometer for the 21 cm hydrogen line
 
-GNU Radio 3.10 OOT module with two blocks (GRC category **[H1]**):
+GNU Radio 3.10 OOT module with two blocks (GRC category **[H1]**).
+Why it works this way, with the measurements behind each step:
+[DESIGN.md](DESIGN.md).
 
 ## H1 Spectrometer (`h1.spectrometer`, C++)
 
