@@ -78,4 +78,10 @@ block feeds every vector twice, which is correct with both the buggy and the fix
     sudo make install && sudo ldconfig
 
 Example: `examples/h1_spectrometer.grc` (IQ recording 12 MS/s, IF 1 MHz →
-freq_xlating ÷4 → spectrometer → display + file sink).
+freq_xlating ÷10 → spectrometer → display + file sink).
+
+The IQ file (raw complex float32, 12 MS/s, H1 line at 1 MHz IF) is a
+parameter; its default `recording_12M.iq` is a placeholder. Set it in GRC
+or on the command line of the generated script:
+
+    python3 h1_spectrometer_example.py --iq-file /path/to/recording.iq
